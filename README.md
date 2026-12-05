@@ -9,6 +9,9 @@ A 90-day, offline-first learning tracker that takes you from complete beginner t
 - **Projects**: all 12 roadmap projects with difficulty, status, checklist, notes and completion %
 - **Resources**: the 8 requested free platforms plus a few extras, with category and free/paid info
 - **Notes**: create, edit, delete, search, categorise, autosave
+- **Practice lab** (from Home): a safe pretend Linux terminal with 8 missions, six visual tools (subnet calculator, TCP vs UDP stepper, port cheat sheet, chmod calculator, password strength, encode/hash), and a 5-question quiz for every week
+- **Operation Blackout** (from Home or Lab): a story hacking game. You are GHOST, an authorised tester for a fictional power company. 7 missions (Linux, scope and scanning, password cracking, permissions, log hunting, SQL injection concept, packet capture and reporting) with matrix rain, a trace meter, stars, ranks and a breach animation. Everything is simulated in the page.
+- **Hacker tip** on Home, a new defensive or educational tip each day
 - **Settings**: dark/light theme, JSON export/import, reset with confirmation, study reminder
 
 All exercises use your own devices or authorised training platforms (TryHackMe, PortSwigger, OverTheWire, picoCTF, local VMs).
@@ -55,6 +58,10 @@ index.html  manifest.json  sw.js
 css/styles.css
 js/curriculum.js   90-day curriculum, projects, resources
 js/store.js        state, persistence, streaks, badges, export/import
+js/lab.js          sandbox terminal, visual tools, quiz runner
+js/game.js         Operation Blackout game
+js/quizzes.js      60 quiz questions
+js/tips.js         hacker tips
 js/app.js          router and all views
 icons/  fonts/
 ```

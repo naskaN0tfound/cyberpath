@@ -106,7 +106,7 @@
     const seg = parts[0].split("/").filter(Boolean);
     return { name: seg[0] || "home", arg: seg[1], q: new URLSearchParams(parts[1] || "") };
   }
-  const NAV_OF = { home: "home", settings: "home", roadmap: "roadmap", week: "roadmap", day: "roadmap", projects: "projects", project: "projects", resources: "resources", notes: "notes", note: "notes" };
+  const NAV_OF = { home: "home", settings: "home", roadmap: "roadmap", week: "roadmap", day: "roadmap", projects: "projects", project: "projects", resources: "resources", notes: "notes", note: "notes", lab: "lab", terminal: "lab", tool: "lab", quizzes: "lab", quiz: "lab", game: "home" };
   let lastKey = null;
   let editingNote = null;
 
@@ -126,6 +126,7 @@
       return;
     }
     if (editingNote && !(r.name === "note" && r.arg === editingNote)) leaveNoteEditor();
+    if (window.Game && r.name !== "game") window.Game.leave();
     const key = r.name + "/" + (r.arg || "");
     const y = keepScroll && key === lastKey ? window.scrollY : 0;
 
@@ -142,6 +143,8 @@
         case "resources": html = viewResources(); break;
         case "notes": html = viewNotes(); break;
         case "note": html = viewNote(r.arg); break;
+        case "lab": case "terminal": case "tool": case "quizzes": case "quiz": html = window.Lab.html(r.name, r.arg); break;
+        case "game": html = window.Game.html(r.arg); break;
         default: html = null;
       }
     } catch (e) {
@@ -157,6 +160,9 @@
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     window.scrollTo(0, y);
+    document.body.classList.toggle("gaming", r.name === "game");
+    if (r.name === "game") window.Game.mount(r.arg);
+    if (window.Lab && NAV_OF[r.name] === "lab") window.Lab.mount(r.name, r.arg);
     afterRender(r);
   }
 
@@ -246,16 +252,33 @@
       banners +
       '<div class="card"><div class="hero">' + ringHTML(t.pct) + '<div><div class="label">Day <b>' + day + "</b> / 90</div><h2>" + esc(d.title) + '</h2><div class="topic">Week ' + wk.n + " · " + esc(wk.title) + "</div></div></div></div>" +
       '<div class="cta">' + cta + "</div>" +
+      '<a class="card gamecta" href="#/game"><span class="glitch xs" data-t="BLACKOUT">BLACKOUT</span><span class="gc-t"><b>Operation Blackout</b><span class="muted sm">A hacking game · ' + Object.keys(S.state.game.levels).length + " / 7 missions cleared</span></span>" + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>' +
       '<div class="stats">' +
       '<div class="stat"><div class="label">Streak</div><div class="v">' + st.current + " <small>" + (st.current === 1 ? "day" : "days") + '</small></div><div class="s">Best ' + st.best + "</div></div>" +
       '<div class="stat"><div class="label">Study time</div><div class="v">' + fmtMinutes(t.minutes) + '</div><div class="s">' + plural(t.tasks, "task") + " done</div></div>" +
       '<div class="stat"><div class="label">Lessons</div><div class="v">' + t.days + " <small>/ 90</small></div><div class=\"s\">days completed</div></div>" +
       '<div class="stat"><div class="label">Week</div><div class="v">' + wk.n + " <small>/ 12</small></div><div class=\"s\">" + ws.pct + "% of " + esc(wk.title) + "</div></div></div>" +
+      tipHTML() +
+      '<h2 class="sec">Practice lab</h2><div class="labgrid"><a class="card" href="#/terminal"><b class="mono">&gt;_</b><h3>Terminal</h3><span class="muted sm">' + Object.keys(S.state.missions).length + ' / 8 missions</span></a><a class="card" href="#/lab"><b class="mono">&#9881;</b><h3>Tools</h3><span class="muted sm">6 visual helpers</span></a><a class="card" href="#/quizzes"><b class="mono">?</b><h3>Quizzes</h3><span class="muted sm">' + C.WEEKS.filter((w) => (S.state.quiz[w.n] || {}).best >= 4).length + ' / 12 passed</span></a></div>' +
       '<h2 class="sec">90-day map</h2><div class="map">' + cells + '</div><div class="legend"><span><i></i>Not started</span><span><i class="part"></i>In progress</span><span><i class="full"></i>Complete</span><span><i class="now"></i>Today\'s lesson</span></div>' +
       '<h2 class="sec">Study calendar</h2><div class="card" id="calbox">' + calHTML() + "</div>" +
       '<h2 class="sec">Badges · ' + earned + " / " + S.BADGES.length + '</h2><div class="badges">' + badges + "</div>" +
       '<p class="muted sm" style="margin-top:28px;text-align:center">Only practise on systems you own or authorised training platforms.</p>'
     );
+  }
+
+  /* ---------- hacker tip of the day ---------- */
+  const tipState = { offset: 0 };
+  function tipIndex() {
+    const n = (window.TIPS || []).length || 1;
+    const d = new Date();
+    const doy = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000);
+    return (doy + tipState.offset) % n;
+  }
+  function tipHTML() {
+    if (!window.TIPS || !window.TIPS.length) return "";
+    const t = window.TIPS[tipIndex()];
+    return '<div class="card tip"><div class="row between"><span class="label"><b>Hacker tip</b> · ' + esc(t[0]) + '</span><button class="btn small ghost" data-act="tip-next">Another</button></div><p id="tiptext">' + esc(t[1]) + "</p></div>";
   }
 
   function calHTML() {
@@ -634,6 +657,13 @@
         toast(b.name + ": " + b.desc + (ts ? " (earned " + fmtDate(ts) + ")" : ""));
         break;
       }
+      case "tip-next": {
+        tipState.offset++;
+        const t = window.TIPS[tipIndex()];
+        $("#tiptext").textContent = t[1];
+        $(".tip .label").innerHTML = "<b>Hacker tip</b> · " + esc(t[0]);
+        break;
+      }
       case "dismiss-install": S.dismissInstallHint(); render(true); break;
       case "install":
         if (deferredInstall) {
@@ -716,6 +746,8 @@
       navigator.serviceWorker.register("sw.js").catch((err) => console.warn("CYBERPATH: service worker not registered", err));
     });
   }
+
+  window.App = { toast, toastBadges, render };
 
   /* ---------- boot ---------- */
   applyTheme();

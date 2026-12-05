@@ -16,6 +16,9 @@
     badges: {},        // { badgeId: ISO date earned }
     reminder: { enabled: false, time: "19:00", lastShown: "" },
     installHintDismissed: false,
+    quiz: {},          // { "3": { best, total, last, attempts, at } }
+    missions: {},      // { missionId: ISO date }
+    game: { unlocked: 1, levels: {} },   // Operation Blackout: levels { "1": { score, stars } }
   });
 
   let state = defaults();
@@ -28,6 +31,7 @@
   const dateKey = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   const todayKey = () => dateKey(new Date());
   const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+  const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
   /* ---------- load / save ---------- */
   function sanitize(raw) {
@@ -80,6 +84,30 @@
       if (typeof raw.reminder.lastShown === "string") s.reminder.lastShown = raw.reminder.lastShown;
     }
     s.installHintDismissed = !!raw.installHintDismissed;
+    if (isObj(raw.quiz)) {
+      for (const [w, r] of Object.entries(raw.quiz)) {
+        const n = Number(w);
+        if (!Number.isInteger(n) || n < 1 || n > 12 || !isObj(r)) continue;
+        const total = clampInt(r.total, 1, 20, 5);
+        s.quiz[n] = { best: clampInt(r.best, 0, total, 0), total, last: clampInt(r.last, 0, total, 0), attempts: clampInt(r.attempts, 1, 9999, 1), at: typeof r.at === "string" ? r.at : "" };
+      }
+    }
+    if (isObj(raw.game)) {
+      s.game.unlocked = clampInt(raw.game.unlocked, 1, 8, 1);
+      if (isObj(raw.game.levels)) {
+        for (const [n, r] of Object.entries(raw.game.levels)) {
+          const k = Number(n);
+          if (!Number.isInteger(k) || k < 1 || k > 7 || !isObj(r)) continue;
+          s.game.levels[k] = { score: clampInt(r.score, 0, 5000, 0), stars: clampInt(r.stars, 1, 3, 1) };
+          s.game.unlocked = Math.max(s.game.unlocked, Math.min(8, k + 1));
+        }
+      }
+    }
+    if (isObj(raw.missions)) {
+      for (const [id, ts] of Object.entries(raw.missions)) {
+        if (/^[a-z0-9_-]{1,30}$/.test(id) && typeof ts === "string" && Object.keys(s.missions).length < 50) s.missions[id] = ts;
+      }
+    }
     return s;
   }
 
@@ -270,6 +298,30 @@
     save(350);
   }
 
+  /* ---------- quizzes and missions ---------- */
+  function recordQuiz(week, score, total) {
+    const prev = state.quiz[week];
+    state.quiz[week] = { best: Math.max(prev ? prev.best : 0, score), total, last: score, attempts: (prev ? prev.attempts : 0) + 1, at: new Date().toISOString() };
+    const nb = afterChange();
+    save();
+    return nb;
+  }
+  function recordLevel(n, score, stars) {
+    const prev = state.game.levels[n];
+    state.game.levels[n] = { score: Math.max(prev ? prev.score : 0, score), stars: Math.max(prev ? prev.stars : 1, stars) };
+    state.game.unlocked = Math.max(state.game.unlocked, Math.min(8, n + 1));
+    const nb = afterChange();
+    save();
+    return nb;
+  }
+  function completeMission(id) {
+    if (state.missions[id]) return [];
+    state.missions[id] = new Date().toISOString();
+    const nb = afterChange();
+    save();
+    return nb;
+  }
+
   /* ---------- badges ---------- */
   const BADGES = [];
   const badge = (id, name, desc, mark, test) => BADGES.push({ id, name, desc, mark, test });
@@ -282,6 +334,14 @@
   badge("five-notes", "Notebook", "Keep five notes", "N5", () => state.notes.filter((n) => n.title.trim() || n.body.trim()).length >= 5);
   badge("first-project", "Project shipped", "Complete a project checklist", "P1", () => C.PROJECTS.some((p) => projectState(p.id).pct === 100));
   badge("all-projects", "Full toolkit", "Complete all 12 projects", "P12", () => C.PROJECTS.every((p) => projectState(p.id).pct === 100));
+  badge("quiz-first", "Quiz taker", "Finish any weekly quiz", "Q", () => Object.keys(state.quiz).length >= 1);
+  badge("quiz-ace", "Perfect score", "Get every answer right in a quiz", "Q5", () => Object.values(state.quiz).some((q) => q.best === q.total));
+  badge("quiz-all", "Quiz master", "Pass all 12 quizzes with 4/5 or better", "Q12", () => C.WEEKS.every((w) => state.quiz[w.n] && state.quiz[w.n].best >= 4));
+  badge("term-first", "Shell novice", "Complete a terminal mission", "$", () => Object.keys(state.missions).length >= 1);
+  badge("term-all", "Shell pro", "Complete all 8 terminal missions", "$8", () => Object.keys(state.missions).length >= 8);
+  badge("op-first", "Operator", "Clear the first Operation Blackout level", "OP", () => !!state.game.levels[1]);
+  badge("op-stars", "Flawless", "Earn 3 stars on any Operation Blackout level", "3*", () => Object.values(state.game.levels).some((l) => l.stars === 3));
+  badge("op-all", "Ghost", "Finish all 7 Operation Blackout levels", "GH", () => Object.keys(state.game.levels).length >= 7);
   badge("halfway", "Halfway", "Complete 45 days", "45", (c) => c.totals.days >= 45);
   badge("graduate", "Graduate", "Complete all 90 days", "90", (c) => c.totals.days >= 90);
 
@@ -336,6 +396,7 @@
     weekStats, totals, currentDay, allDone,
     activityMap, streaks,
     projectState, toggleCheck, setProjectNotes, resetProject,
+    recordQuiz, completeMission, recordLevel,
     createNote, getNote, updateNote, deleteNote, setDayNote,
     setName, setTheme, setReminder, dismissInstallHint,
     exportData, importData, resetAll,

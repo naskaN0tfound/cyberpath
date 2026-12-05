@@ -1,6 +1,6 @@
 /* CYBERPATH service worker: precaches the app shell so it works fully offline.
    Bump VERSION whenever any file below changes so installed copies update. */
-const VERSION = "cyberpath-v1";
+const VERSION = "cyberpath-v3";
 const ASSETS = [
   "./",
   "index.html",
@@ -8,6 +8,10 @@ const ASSETS = [
   "css/styles.css",
   "js/curriculum.js",
   "js/store.js",
+  "js/tips.js",
+  "js/quizzes.js",
+  "js/lab.js",
+  "js/game.js",
   "js/app.js",
   "fonts/bricolage.woff2",
   "icons/icon.svg",
